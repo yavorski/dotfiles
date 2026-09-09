@@ -35,7 +35,6 @@ require("plugins/git-signs")
 require("plugins/stylus")
 require("plugins/auto-tag")
 require("plugins/code-diff")
-require("plugins/multi-cursor")
 require("plugins/render-markdown")
 
 --- Tree-Sitter ---
@@ -74,6 +73,7 @@ vim.api.nvim_create_autocmd({ "VimEnter" }, {
   once = true,
   group = vim.api.nvim_create_augroup("local/modules", { clear = true }),
   callback = function()
+    require("modules/multi-cursor")
     require("modules/line-feed")
     require("modules/buffer-only")
     require("modules/smart-close")
