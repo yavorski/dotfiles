@@ -45,4 +45,5 @@ end
 toggle_animations()
 
 -- user cmd
+-- stylua: ignore
 vim.api.nvim_create_user_command("NeovideToggleAnimations", function() toggle_animations(true) end, { desc = "Neovide Toggle Animations" })
