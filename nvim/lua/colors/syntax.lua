@@ -6,45 +6,49 @@ local colors = require("colors/colors")
 return {
   -- nvim
   Include = { fg = colors.pink },
-  Constant = { fg = colors.peach },
   Exception = { fg = colors.red },
   Repeat = { fg = colors.maroon },
-
-  -- Type = { fg = colors.stealth },
-  -- Structure = { fg = colors.peach },
-  -- StorageClass = { fg = colors.yellow },
 
   -- lsp
   ["@lsp.type.comment"] = { link = "@lsp" }, -- disable lsp comments, use tree-sitter instead
 
   -- tree-sitter
-  ["@constant"] = { fg = colors.peach },
-  ["@constant.builtin"] = { fg = colors.pink },
-  ["@exception"] = { fg = colors.red },
   ["@keyword.return"] = { fg = colors.red },
   ["@keyword.export"] = { fg = colors.pink },
   ["@keyword.operator"] = { fg = colors.stealth },
   ["@keyword.coroutine"] = { fg = colors.stealth },
+  ["@constant.builtin"] = { fg = colors.pink },
 
   -- rust
   ["@lsp.typemod.keyword.async.rust"] = { fg = colors.stealth },
   ["@lsp.typemod.keyword.await.rust"] = { fg = colors.stealth },
 
   -- dotnet tree-sitter
-  ["@type.c_sharp"] = { fg = colors.trick },
-  ["@type.qualifier.c_sharp"] = { link = "@keyword" },
-  ["@keyword.modifier.c_sharp"] = { fg = colors.mauve },
-  ["@keyword.operator.c_sharp"] = { fg = colors.yellow },
-  ["@keyword.coroutine.c_sharp"] = { fg = colors.yellow },
+  ["@type.c_sharp"] = { fg = colors.trick }, -- type names/refs: `MyClass`, `List<T>`
+  ["@module.c_sharp"] = { fg = colors.peach }, -- namespaces: `MyApp.Services`
+  ["@attribute.c_sharp"] = { fg = colors.mocha.yellow }, -- attributes: `[HttpGet]`
+  ["@constructor.c_sharp"] = { fg = colors.peach }, -- constructors: `public User()`
+  ["@keyword.type.c_sharp"] = { fg = colors.red }, -- type keywords: `class`, `record`, `interface`
+  ["@keyword.import.c_sharp"] = { fg = colors.mauve }, -- `using`, `global using`
+  ["@keyword.nameof.c_sharp"] = { fg = colors.softpink }, -- custom query: `nameof(...)`
+  ["@keyword.modifier.c_sharp"] = { fg = colors.blue }, -- `public`, `static`, `readonly`, etc.
+  ["@keyword.operator.c_sharp"] = { fg = colors.yellow }, -- `new`, `typeof`, `is`, `as`, `ref`
+  ["@keyword.coroutine.c_sharp"] = { fg = colors.yellow }, -- `async`, `await`
 
   -- dotnet lsp semantic tokens
+  -- Clear noisy LSP tokens (`@lsp`) so highlighting falls back to tree-sitter
   ["@lsp.type.class.cs"] = { link = "@lsp" }, -- disable styling attributes as classes
   ["@lsp.type.keyword.cs"] = { link = "@lsp" }, -- disable "keyword" since everything is a "keyword" and uses only 1 color
-  ["@lsp.type.struct.cs"] = { fg = colors.peach },
-  ["@lsp.type.enum.cs"] = { fg = colors.flamingo },
-  ["@lsp.type.interface.cs"] = { fg = colors.rosewater },
-  -- ["@lsp.typemod.class.static.cs"] = { fg = colors.softcyan },
-  -- ["@lsp.type.namespace.cs"] = { fg = colors.peach, style = { "italic" } },
+  ["@lsp.type.namespace.cs"] = { link = "@lsp" }, -- disable to use tree-sitter `@module`/namespace captures over the broad LSP namespace token
+
+  -- dotnet lsp semantic tokens
+  ["@lsp.type.enum.cs"] = { fg = colors.flamingo }, -- enum types: `Color`
+  ["@lsp.type.struct.cs"] = { fg = colors.peach }, -- struct types: `Point`
+  ["@lsp.type.constant.cs"] = { fg = colors.darkpink }, -- constants: `MaxSize`
+  ["@lsp.type.interface.cs"] = { fg = colors.rosewater }, -- interfaces: `IUserService`
+  ["@lsp.type.recordClass.cs"] = { fg = colors.stealth }, -- record classes: `UserRecord`
+  ["@lsp.typemod.class.static.cs"] = { fg = colors.softcyan }, -- static classes: `MathHelpers`
+  ["@lsp.type.xmlDocCommentName.cs"] = { fg = colors.mocha.yellow }, -- XML doc tag names: `summary`, `param`, `returns`
 
   -- css
   ["cssPseudo"] = { fg = colors.mauve },
