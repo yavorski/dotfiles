@@ -112,13 +112,12 @@ function M.msg(win)
   end
 end
 
---- Upstream enter_pager installs a WinEnter/WinResized autocmd that rewrites the pager
---- border ('none' or separator) after our set_pos decoration; re-apply after it.
---- Currently unused (call commented out in init.lua): waiting for the 0.13 release to
---- see if upstream fixes it (border lost whenever the pager opens at a new size).
+--- Upstream enter_pager (0.13.0) installs a WinEnter/CmdwinEnter/WinResized autocmd
+--- that rewrites the pager border ('none' or separator) after our set_pos decoration;
+--- re-apply our border after it.
 function M.setup()
   local group = vim.api.nvim_create_augroup("local/ui-pager-border", { clear = true })
-  vim.api.nvim_create_autocmd({ "WinEnter", "WinResized" }, {
+  vim.api.nvim_create_autocmd({ "WinEnter", "CmdwinEnter", "WinResized" }, {
     group = group,
     desc = "Re-apply pager border after upstream reposition",
     callback = function()

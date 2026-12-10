@@ -62,12 +62,7 @@ function M.setup()
   local orig_set_pos = msgs.set_pos
 
   msgs.set_pos = function(target, focus)
-    if focus == nil then
-      orig_set_pos(target)
-    else
-      ---@diagnostic disable-next-line: redundant-parameter -- (tgt, focus) is 0.13+;
-      orig_set_pos(target, focus)
-    end
+    orig_set_pos(target, focus)
 
     if target == nil then
       decorate.all()

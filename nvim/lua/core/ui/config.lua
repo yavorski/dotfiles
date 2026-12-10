@@ -71,7 +71,7 @@ M.KIND_TITLES = {
 
 --- kind -> sink window.
 M.MSG_TARGETS = {
-  -- default: fallback for unmapped kinds (old ui2 also needs cfg.msg.target, see init.lua).
+  -- default: fallback for unmapped kinds.
   -- No "" / typed_cmd keys: triggers beat kinds and would hijack pager routes.
   default = "msg",
   empty = "msg",

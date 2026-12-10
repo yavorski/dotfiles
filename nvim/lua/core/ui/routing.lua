@@ -1,11 +1,17 @@
 --- @brief
 --- Sink resolution mirroring upstream msg_show (+pager_shown).
---- Re-check past upstream 7e1ae5115f. Lets wrap track the real sink.
+--- Synced with Neovim 0.13.0. Lets wrap track the real sink.
 
 local ui2 = require("vim._core.ui2")
 local util = require("core/ui/util")
 
 local M = {}
+
+--- Rows covered by a cmdwin on the pager's tabpage (nil if none).
+--- @return integer?
+local function cmdwin_rows()
+  return require("vim._core.cmdwin").bottom_rows(vim.api.nvim_win_get_tabpage(ui2.wins.pager))
+end
 
 --- @param kind string
 --- @param id integer|string?
@@ -29,7 +35,7 @@ function M.resolve(kind, id, trigger)
   local pager_visible = util.valid_win(ui2.wins.pager) ~= nil and not vim.api.nvim_win_get_config(ui2.wins.pager).hide
 
   local tgt = kind == "search_cmd" and "cmd"
-    or (trigger == "typed_cmd" and pager_visible and vim.fn.getcmdwintype() == "") and "pager"
+    or (trigger == "typed_cmd" and pager_visible and cmdwin_rows() == nil) and "pager"
     or (trigger ~= "" and targets[trigger])
     or id_target
     or (kind ~= "" and targets[kind])
