@@ -18,7 +18,7 @@ local options = {
     enabled = true,
   },
   menu_col_offset = 0,
-  native_types = vim.fn.has("nvim-0.13") and {} or { "/", "?" },
+  native_types = {},
 }
 
 Lazy.use {
