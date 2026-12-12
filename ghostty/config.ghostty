@@ -25,6 +25,7 @@ window-inherit-working-directory = true
 
 font-size = 11.50
 font-family = "Intel One Mono"
+# font-family = "IntoneMono Nerd Font"
 
 font-style = "Bold"
 font-style-bold = "Bold"
@@ -110,12 +111,12 @@ palette = 15=#ffffff
 background = "#000000"
 foreground = "#eaeaea"
 
-cursor-color = "#ff1493"
-cursor-invert-fg-bg = true
+# cursor-color = "#ff1493"
+cursor-text = cell-background
+cursor-color = cell-foreground
 
-selection-invert-fg-bg = true
-# selection-foreground = #eaeaea
-# selection-background = #555555
+selection-foreground = cell-background
+selection-background = cell-foreground
 
 # -----------------------------------------
 # ghostty +list-fonts
