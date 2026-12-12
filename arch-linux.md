@@ -821,6 +821,7 @@ pacman -S
 
 pacman -S
   # ttf-font-nerd
+  ttf-intone-nerd # intel one mono patched
   ttf-ubuntu-mono-nerd
   ttf-ibmplex-mono-nerd
   ttf-jetbrains-mono-nerd #alacritty fallback
