@@ -81,9 +81,8 @@ M.MSG_TARGETS = {
   undo = "msg",
   wmsg = "msg",
   completion = "msg",
-  -- fallback only; active prompts auto-route to dialog.
-  confirm = "msg",
-  confirm_sub = "msg",
+  confirm = "dialog",
+  confirm_sub = "dialog",
   echoerr = "msg",
   emsg = "msg",
   -- :set? :ls :map :reg ...
