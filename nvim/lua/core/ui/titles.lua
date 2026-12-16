@@ -24,7 +24,7 @@ function M.resolve(kind, content)
     text = vim.fn.strcharpart(text, 0, 37) .. "..."
   end
 
-  return text ~= "" and text or "Message", "Normal"
+  return text ~= "" and text or "Message", "FloatTitle"
 end
 
 --- Set the title for a single sink.

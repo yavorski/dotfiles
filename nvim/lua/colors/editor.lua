@@ -22,7 +22,7 @@ return {
 
   NormalFloat = { bg = colors.base }, -- Floating windows
   FloatBorder = { fg = colors.blue, bg = colors.base }, -- Border for floating windows
-  FloatTitle = { fg = colors.subtext0, bg = colors.mantle }, -- Title for floating windows
+  FloatTitle = { fg = colors.subtext1, bg = colors.mantle }, -- Title for floating windows
 
   Visual = { bg = colors.surface0 },
   VisualNOS = { bg = colors.surface0 },
@@ -77,14 +77,14 @@ return {
   BlinkCmpScrollBarThumb = { bg = colors.maroon },
 
   -- nvim fzf-lua
-  -- FzfLuaTitle = { fg = colors.subtext0, bg = colors.mantle },
+  -- FzfLuaTitle = { fg = colors.subtext1, bg = colors.mantle },
   -- FzfLuaNormal = { fg = colors.text, bg = colors.mantle },
   -- FzfLuaBorder = { fg = colors.blue, bg = colors.mantle },
   FzfLuaCursorLine = { bg = colors.black },
 
   -- FzfLuaPreviewNormal = { bg = colors.crust },
   -- FzfLuaPreviewBorder = { fg = colors.crust, bg = colors.crust },
-  -- FzfLuaPreviewTitle = { fg = colors.subtext0, bg = colors.mantle },
+  -- FzfLuaPreviewTitle = { fg = colors.subtext1, bg = colors.mantle },
 
   -- FzfLuaFzfNormal = { bg = colors.mantle },
   FzfLuaFzfMatch = { fg = colors.blue },

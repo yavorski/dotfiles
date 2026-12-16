@@ -154,7 +154,7 @@ function M.setup()
   local orig_history = msgs.msg_history_show
   if orig_history then
     msgs.msg_history_show = function(...)
-      titles.state.pager = { "Messages", "Normal" }
+      titles.state.pager = { "Messages", "FloatTitle" }
       return orig_history(...)
     end
   end
