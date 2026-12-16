@@ -15,12 +15,14 @@ return {
   CursorLineFold = { fg = colors.red, bg = colors.darky },
 
   MsgArea = { bg = colors.darky },
+  MoreMsg = { fg = colors.mocha.blue },
   CursorLine = { bg = colors.matter },
   VertSplit = { fg = colors.darky, bg = colors.darky },
   WinSeparator = { fg = colors.darky, bg = colors.darky },
 
   NormalFloat = { bg = colors.base }, -- Floating windows
   FloatBorder = { fg = colors.blue, bg = colors.base }, -- Border for floating windows
+  FloatTitle = { fg = colors.subtext0, bg = colors.mantle }, -- Title for floating windows
 
   Visual = { bg = colors.surface0 },
   VisualNOS = { bg = colors.surface0 },
@@ -51,11 +53,8 @@ return {
   MiniMapSymbolView = { fg = colors.black, bg = colors.none },
 
   -- multi-cursor - native
-  -- MCursor = { fg = colors.base, bg = colors.softcyan },
-  -- MCursorVisual = { fg = colors.base, bg = colors.softcyan },
-
-  -- multi-cursor - jake-stewart plugin
-  MultiCursorCursor = { fg = colors.base, bg = colors.softcyan },
+  -- MCursor = { link = "CurSearch" },
+  -- MCursorVisual = { link = "Visual" },
 
   -- nvim tree
   NvimTreeNormal = { bg = colors.base },
@@ -70,10 +69,6 @@ return {
   GitSignsChange = { fg = colors.yellow, bg = colors.none },
   GitSignsDelete = { fg = colors.red, bg = colors.none },
 
-  -- which-key
-  -- WhichKey = { bg = colors.crust },
-  -- WhichKeyNormal = { bg = colors.crust },
-
   -- blink
   BlinkCmpMenu = { bg = colors.base },
   BlinkCmpMenuBorder = { fg = colors.sapphire, bg = colors.base },
@@ -82,14 +77,14 @@ return {
   BlinkCmpScrollBarThumb = { bg = colors.maroon },
 
   -- nvim fzf-lua
-  FzfLuaTitle = { fg = colors.red, bg = colors.black },
+  -- FzfLuaTitle = { fg = colors.subtext0, bg = colors.mantle },
   -- FzfLuaNormal = { fg = colors.text, bg = colors.mantle },
   -- FzfLuaBorder = { fg = colors.blue, bg = colors.mantle },
   FzfLuaCursorLine = { bg = colors.black },
 
   -- FzfLuaPreviewNormal = { bg = colors.crust },
   -- FzfLuaPreviewBorder = { fg = colors.crust, bg = colors.crust },
-  FzfLuaPreviewTitle = { fg = colors.softcyan, bg = colors.black },
+  -- FzfLuaPreviewTitle = { fg = colors.subtext0, bg = colors.mantle },
 
   -- FzfLuaFzfNormal = { bg = colors.mantle },
   FzfLuaFzfMatch = { fg = colors.blue },
