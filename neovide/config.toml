@@ -1,11 +1,11 @@
 # ------------------------------------------
 # Intel One Mono
-# set size/linespace = 11.25/1 linux
+# set size/linespace = 11.75/0 linux
 # set size/linespace = 10.25/2 for windows
 # ------------------------------------------
 
 [font]
-size = 11.25
+size = 11.75
 hinting = "full"
 edging = "antialias"
 allow_float_size = true
