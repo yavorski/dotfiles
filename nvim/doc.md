@@ -50,9 +50,9 @@ npm i -g dockerfile-language-server-nodejs
 npm i -g typescript # this is new v7
 # pacman -S typescript # this is still v6
 
+pacman -S tombi
 pacman -S zig zls
 pacman -S gcc clang
-pacman -S taplo taplo-cli
 pacman -S rust rust-analyzer
 pacman -S lua-language-server
 pacman -S yaml-language-server
