@@ -28,7 +28,7 @@ Lazy.use {
     max_items = 200, -- limit number of items that can be displayed per section
     multiline = true, -- render multi-line messages
     pinned = false, -- When pinned, the opened trouble window will be bound to the current buffer
-    preview = { border = "none" }, -- override winborder
+    preview = { border = "none", zindex = 1 }, -- override winborder
     modes = {
       lsp_base = { params = { include_current = true } },
       lsp_references = { params = { include_declaration = true } },

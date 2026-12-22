@@ -33,7 +33,7 @@ local function options()
         open_win_config = {
           col = vim.o.columns - MIN_WIDTH - FLOAT_OFFSET, -- align to right
           height = vim.o.lines - FLOAT_OFFSET, -- use full height
-          zindex = 1, -- stay under other floating windows
+          zindex = 2, -- stay under other floating windows
           border = window_border,
         },
       },
