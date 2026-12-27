@@ -149,12 +149,9 @@ local function ensure_pattern_from_visual(vmode)
   -- Literal pattern, no word boundaries.
   local pattern = to_pattern(sel.text, false)
 
-  --- Single-word selection tracks its word, so `<C-d>` on a different word restarts; Multi-word stays a free literal pattern.
+  --- Single-word selection tracks its word, so `<C-d>` on a different word restarts; non-word or multi-word stays a free literal pattern.
   --- @type string|nil
-  local word = sel.text
-  if sel.text:find("%s") then
-    word = nil
-  end
+  local word = vim.fn.match(sel.text, [[\m^\k\+$]]) ~= -1 and sel.text or nil
 
   -- Fresh restart (restorable via `gQ`).
   vim.api.nvim_buf_clear_namespace(0, mc_ns, 0, -1)
@@ -167,9 +164,10 @@ local function ensure_pattern_from_visual(vmode)
     -- Linewise: anchor at line start.
     target = { sel.srow, math.min(math.max(sel.scol - 1, 0), line_len) }
   else
-    -- Charwise: pin at selection end.
+    -- Charwise: pin at selection end (start byte of last char for multibyte/combining safety).
     local first = sel.text:match("([^\n]*)") or ""
-    eoffset = math.max(#first - 1, 0)
+    local nchars = vim.fn.strchars(first, 1)
+    eoffset = nchars > 1 and math.max(vim.fn.byteidx(first, nchars - 1), 0) or 0
     target = { sel.srow, math.min(sel.scol - 1 + eoffset, line_len) }
   end
 
