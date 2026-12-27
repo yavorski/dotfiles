@@ -1,6 +1,6 @@
 # Arch Linux
 
-Arch Linux - Full disk encryption install
+Arch Linux - Full disk encryption install (LVM on LUKS2 + UKI + Secure Boot + TPM2)
 
 ## Disable beep
 
@@ -13,12 +13,12 @@ rmmod pcspkr
 ```bash
 echo "keymaps 0-127" > kbd-map
 echo "keycode 58 = Control" >> kbd-map
-loadkeys keymap
+loadkeys kbd-map
 ```
 
 ## Network
 
-Ensure your network interface is listed and enabled, for example with ip-link(8):
+Ensure your network interface is listed and enabled, for example with `ip-link(8)`:
 
 ```bash
 ip link
@@ -35,9 +35,7 @@ iwctl station <wlan0> connect <SSID>
 
 ### Connect to ethernet
 
-```bash
-dhcpcd
-```
+Ethernet is configured automatically via `systemd-networkd` on the Arch live ISO.
 
 ### Check network
 
@@ -63,35 +61,53 @@ ssh root@192.168.0.42
 screen -x share-screen
 ```
 
+## Local Install with `tmux` <sup>[ optional ]</sup>
+
+Copy-paste commands directly on the TTY (no SSH or mouse needed):
+
+* Tab 1 - open this guide in `vim`
+* Tab 2 - run the installation shell
+
+```bash
+curl -L https://github.com/yavorski/dotfiles/archive/main.tar.gz | tar xz
+cd dotfiles-main
+tmux -f tmux/tmux.conf
+vim -u .vimrc -c 'set notermguicolors' -R arch-linux.md
+```
+
+Create tab 2 for the installation shell with <kbd>Ctrl-b</kbd> <kbd>c</kbd>.
+
+Copy-paste workflow (`tmux/tmux.conf` uses `base-index 1`):
+
+* <kbd>Ctrl-b</kbd> <kbd>c</kbd> - create tab 2 (install shell)
+* <kbd>V</kbd> then <kbd>Space</kbd> <kbd>Y</kbd> - in tab 1 (`vim`), select command lines and copy to `tmux` buffer
+* <kbd>Ctrl-b</kbd> <kbd>2</kbd> - switch to tab 2 (install shell)
+* <kbd>Ctrl-b</kbd> <kbd>]</kbd> - paste
+* <kbd>Ctrl-b</kbd> <kbd>1</kbd> - switch back to tab 1 (guide)
+* <kbd>Ctrl-b</kbd> <kbd>[</kbd> / <kbd>q</kbd> - enter / exit scroll mode (tab 2)
+
 ## Configure Mirrorlist
 
+Stop the live ISO's `reflector.service` so it doesn't overwrite the list, then pick the fastest HTTPS mirrors nearby:
+
 ```bash
-curl -L 'https://archlinux.org/mirrorlist/?country=all&protocol=https&ip_version=4' >> /etc/pacman.d/mirrorlist
-vim /etc/pacman.d/mirrorlist
+systemctl stop reflector.service
+reflector --protocol https --country 'BG,RO,GR,RS,HU,AT,DE' --age 12 --fastest 10 --sort rate --save /etc/pacman.d/mirrorlist
+pacman -Syy
 ```
 
-Refresh pacman db and install reflector
+## Console Font <sup>[ optional ]</sup>
 
 ```bash
-pacman -Syyy
-pacman -S reflector
-reflector --protocol https --age 24 --latest 32 --sort rate --sort score --sort country --save /etc/pacman.d/mirrorlist
-reflector --protocol https --age 24 --latest 32 --sort rate --sort score --sort country --country 'BG,RO,PL,SI,HU,CZ,FR,NL,DE,UA,CH,IT,DK,LT,LV,GB' --save /etc/pacman.d/mirrorlist
-```
-
-## Install `terminus-font`
-
-```bash
-pacman -Sy terminus-font
 setfont ter-v16b
 ```
 
 ## Verify the `UEFI/BOOT` mode
 
-List the efivars directory:
+Check UEFI bitness (should print `64`) and efivars:
 
 ```bash
-efivar --list
+cat /sys/firmware/efi/fw_platform_size
 ls /sys/firmware/efi/efivars
 ```
 
@@ -104,17 +120,32 @@ timedatectl set-ntp true
 timedatectl status
 ```
 
-## Format `NVME/SSD`
+## Format `NVME/SSD` <sup>[ optional, destructive ]</sup>
+
+NVMe-only - skip for SATA SSDs (`/dev/sda`).
+
+Check if your NVMe supports `4096` byte sectors (`data_size` = `4096`, `ms` = `0`):
 
 ```bash
-nvme id-ns -H /dev/nvme0n1
-nvme format --lbaf=1 /dev/nvme0n1
-nvme id-ns -H /dev/nvme0n1 | grep "Relative Performance"
+nvme id ns -v /dev/nvme0n1 | grep -E -A 16 "^lbaf +ms"
+```
+
+* No `4096` row (512B-only drive) -> **Skip**
+* `4096` row already has `in_use` = `yes` -> **Skip** (unless you want to wipe the whole drive)
+* `4096` row with `ms = 0` is available -> **Format to 4K** using its `lbaf` number (erases all data):
+
+```bash
+# Format drive to 4K sectors using the lbaf number from the table above (wipes all data)
+# Example: nvme format --lbaf=1 /dev/nvme0n1
+nvme format --lbaf=<N> /dev/nvme0n1
+
+# verify: the 4096 row should now show in_use = yes
+nvme id ns -v /dev/nvme0n1 | grep -E -A 16 "^lbaf +ms"
 ```
 
 ## Disk Partitioning
 
-* LVM on LUKS on a partition with TPM2 and Secure Boot
+* `LVM` on `LUKS` on a partition with `TPM2` and `Secure Boot`
 * https://wiki.archlinux.org/title/Dm-crypt/Encrypting_an_entire_system#LUKS_on_a_partition_with_TPM2_and_Secure_Boot
 
 ```bash
@@ -123,10 +154,10 @@ fdisk -l
 
 The following partitions are required
 
-|        | Mount point | Partition        | Partition type   | Encryption | Size   |
-| ------ | ----------- | ---------------- | ---------------- | ---------- | ------ |
-| `/efi` | `/mnt/efi`  | `/dev/nvme0n1p1` | EFI System       |            | 4GB    |
-| `/`    | `/mnt`      | `/dev/nvme0n1p2` | Linux LVM Root   | luks2      | 256GB  |
+|        | Mount point | Partition        | Partition type | Encryption | Size          |
+| ------ | ----------- | ---------------- | -------------- | ---------- | ------------- |
+| `/efi` | `/mnt/efi`  | `/dev/nvme0n1p1` | EFI System     |            | 4GB           |
+| `/`    | `/mnt`      | `/dev/nvme0n1p2` | Linux LVM      | luks2      | 256GB+ (rest) |
 
 ## Start `fdisk`
 
@@ -145,7 +176,7 @@ fdisk /dev/nvme0n1
   * <kbd>Enter</kbd> - For first sector
   * <kbd>+4G</kbd> - For last sector
   * <kbd>t</kbd> - Change partition type
-  * <kbd>1</kbd> - Partition type - `(1) EFI System`
+  * <kbd>1</kbd> - Partition type - `(1) EFI System` (or `uefi`)
 
 2. Create `LVM` partition
 
@@ -155,13 +186,12 @@ fdisk /dev/nvme0n1
   * <kbd>+256G</kbd> | <kbd>Enter</kbd> - For last sector
   * <kbd>t</kbd> - Change partition type
   * <kbd>2</kbd> - Number of partition
-  * <kbd>44</kbd> - Partition type - `(44) Linux LVM`
+  * <kbd>44</kbd> - Partition type - `(44) Linux LVM` (or `lvm`)
 
-4. Save changes
+3. Save changes
 
   * <kbd>p</kbd> - print partition table
   * <kbd>w</kbd> - write table to disk and exit
-
 
 ## Setup LVM & Encryption
 
@@ -172,17 +202,13 @@ cryptsetup open --type luks --allow-discards --perf-no_read_workqueue --perf-no_
 pvcreate --dataalignment 1m /dev/mapper/lvm
 vgcreate vg /dev/mapper/lvm
 
-lvcreate -L 32GB vg -n lv-swap
-lvcreate -L 128GB vg -n lv-root
+lvcreate -L 32G vg -n lv-swap
+lvcreate -L 128G vg -n lv-root
 lvcreate -l 100%FREE -n lv-home vg
-
-# load device mapper kernel module
-lsmod | grep dm_mod
-modprobe dm_mod
-
-vgscan
-vgchange -ay
 ```
+
+> [!NOTE]
+> When re-opening an existing LVM-on-LUKS layout in recovery, activate the volume group with `vgscan && vgchange -ay`.
 
 ## Make FS
 
@@ -196,14 +222,16 @@ mount /dev/vg/lv-root /mnt
 mkfs.ext4 -b 4096 /dev/vg/lv-home
 mount --mkdir /dev/vg/lv-home /mnt/home
 
-mkfs.vfat -F32 -S 4096 /dev/nvme0n1p1
+mkfs.vfat -F32 /dev/nvme0n1p1
 mount --mkdir -o uid=0,gid=0,fmask=0077,dmask=0077 /dev/nvme0n1p1 /mnt/efi
 ```
 
 ## Install Arch Linux
 
 ```bash
-pacstrap -i /mnt base base-devel vi vim
+# -i: prompt for confirmation
+# -K: initialize a fresh pacman keyring in /mnt
+pacstrap -iK /mnt base base-devel vim
 genfstab -U /mnt >> /mnt/etc/fstab
 ```
 
@@ -216,15 +244,17 @@ genfstab -U /mnt >> /mnt/etc/fstab
 # Install base system
 
 ```bash
-arch-chroot /mnt
-
-pacman-key --init
-pacman-key --populate archlinux
-
-pacman -S linux linux-headers linux-firmware mkinitcpio efibootmgr lvm2 terminus-font
+# -S: systemd mode so bootctl install creates the UEFI NVRAM boot entry
+arch-chroot -S /mnt
 
 echo KEYMAP=us > /etc/vconsole.conf
 echo FONT=ter-v16b >> /etc/vconsole.conf
+
+pacman -S linux linux-headers linux-firmware mkinitcpio efibootmgr lvm2 e2fsprogs dosfstools tpm2-tss terminus-font
+
+# Install CPU microcode (choose one):
+# pacman -S amd-ucode
+# pacman -S intel-ucode
 ```
 
 ## Configure `mkinitcpio`
@@ -233,82 +263,64 @@ echo FONT=ter-v16b >> /etc/vconsole.conf
 vim /etc/mkinitcpio.conf
 ```
 
-* Add to BINARIES -> `setfont`
-* Add to HOOKS -> `systemd`, `keyboard`, `sd-vconsole`, `sd-encrypt`, `lvm2`
+* Add to HOOKS -> `systemd`, `microcode`, `keyboard`, `sd-vconsole`, `sd-encrypt`, `lvm2`
 
 File `/etc/mkinitcpio.conf` should look like this:
 
 ```bash
 # /etc/mkinitcpio.conf
-BINARIES=(setfont)
+BINARIES=()
 HOOKS=(base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt lvm2 filesystems fsck)
 ```
 
 > [!WARNING]
-> Do not regenerate the initramfs yet, as the `/efi/EFI/Linux` directory needs to be created by the boot loader installer first!
+> Do not regenerate the initramfs yet - configure `/etc/cmdline.d/`, `systemd-ukify`, `linux.preset`, and `bootctl install` first.
 
 ## Set kernel command line
 
-`mkinitcpio` supports reading kernel parameters from command line files in the `/etc/cmdline.d/` directory
+`mkinitcpio` reads kernel parameters from all `*.conf` files in `/etc/cmdline.d/` (ignoring `#` comment lines).
 
 ```bash
-mkdir /etc/cmdline.d
-touch /etc/cmdline.d/root.conf
-echo "rd.luks.name=$(blkid --match-tag UUID --output value /dev/nvme0n1p2)=lvm root=/dev/vg/lv-root rw rootfstype=ext4 rd.shell=0 rd.emergency=reboot" > /etc/cmdline.d/root.conf
+mkdir -p /etc/cmdline.d
+cat <<EOF > /etc/cmdline.d/root.conf
+rd.luks.name=$(blkid --match-tag UUID --output value /dev/nvme0n1p2)=lvm
+rd.luks.options=tpm2-device=auto,tpm2-measure-pcr=yes
+root=/dev/vg/lv-root
+rw
+rootfstype=ext4
+EOF
+
+# verify UUID was populated (not empty)
+cat /etc/cmdline.d/root.conf
 ```
 
-In order to unlock the encrypted `root` partition at `boot`, the following kernel parameters need to be set:
+`/etc/cmdline.d/root.conf` should look like:
 
 ```ini
 # /etc/cmdline.d/root.conf
-# ------------------------
-rd.luks.name=<DEVICE-UUID>=lvm root=/dev/vg/lv-root rw rootfstype=ext4 rd.shell=0 rd.emergency=reboot
+rd.luks.name=<DEVICE-UUID>=lvm
+rd.luks.options=tpm2-device=auto,tpm2-measure-pcr=yes
+root=/dev/vg/lv-root
+rw
+rootfstype=ext4
 ```
 
 > [!IMPORTANT]
-> In order to use `PCR-15` add `rd.luks.options=tpm2-measure-pcr=yes`
-
-```ini
-rd.luks.name=<DEVICE-UUID>=lvm rd.luks.options=tpm2-measure-pcr=yes root=/dev/vg/lv-root rw rootfstype=ext4 rd.shell=0 rd.emergency=reboot
-```
-
-> [!TIP]
-> All `root.conf` options, see further bellow for explantions
-
-<details>
-  <summary>`root.conf`</summary>
-
-  ```ini
-    # /etc/cmdline.d/root.conf
-    # ------------------------
-    rd.luks.name=<DEVICE-UUID>=lvm
-    rd.luks.options=tpm2-measure-pcr=yes
-    root=/dev/vg/lv-root
-    rw
-    rootfstype=ext4
-    rd.shell=0
-    rd.emergency=reboot
-    rd.udev.log_level=3
-    amdgpu.seamless=1
-    zswap.enabled=1
-    quiet
-    loglevel=3
-    systemd.show_status=auto
-  ```
-</details>
+> `tpm2-measure-pcr=yes` disables automatic libcryptsetup token plugins, so `tpm2-device=auto` **must** be set alongside it for TPM2 unlock to work.
+> It extends PCR 15 with the LUKS volume key right after unlocking root so an empty PCR 15 policy (`15:sha256=0000...0`) cannot be unsealed again after early boot.
 
 ## Configure `systemd-ukify`
 
 ```bash
-pacman -S systemd-ukify sbsigntools efitools
-```
-
-```bash
-touch /etc/kernel/uki.conf
+pacman -S systemd-ukify
+mkdir -p /etc/kernel
 vim /etc/kernel/uki.conf
 ```
 
-Enter the following configuration
+Enter the following configuration:
+
+* Uses a dedicated `-initrd` key pair so `/etc/systemd/tpm2-pcr-public-key.pem` stays reserved for all-phase host-OS policies.
+* Enables `SignInitrdPCRs=yes` for NvPCR initialization.
 
 ```ini
 # /etc/kernel/uki.conf
@@ -316,26 +328,29 @@ Enter the following configuration
 [UKI]
 OSRelease=@/etc/os-release
 PCRBanks=sha256
+PCRPKey=/etc/systemd/tpm2-pcr-public-key-initrd.pem
+SignInitrdPCRs=yes
 
 [PCRSignature:initrd]
 Phases=enter-initrd
-PCRPublicKey=/etc/kernel/pcr-initrd.pub.pem
-PCRPrivateKey=/etc/kernel/pcr-initrd.key.pem
+PCRPublicKey=/etc/systemd/tpm2-pcr-public-key-initrd.pem
+PCRPrivateKey=/etc/systemd/tpm2-pcr-private-key-initrd.pem
 ```
 
-Generate the key for the PCR policy
+> [!NOTE]
+> Since `sbctl` handles Secure Boot signing, do not set `SecureBootSigningTool`, `SecureBootPrivateKey`, or `SecureBootCertificate` in `/etc/kernel/uki.conf`.
+
+Generate the key pair for the PCR policy:
 
 ```bash
 ukify genkey --config=/etc/kernel/uki.conf
 ```
 
-Modify `/etc/mkinitcpio.d/linux.preset`, with the appropriate mount point of the EFI system partition
+Modify `/etc/mkinitcpio.d/linux.preset` to build UKIs directly on `/efi`:
 
 ```bash
 vim /etc/mkinitcpio.d/linux.preset
 ```
-
-Enter the following configuration
 
 ```ini
 # /etc/mkinitcpio.d/linux.preset
@@ -350,26 +365,26 @@ fallback_uki="/efi/EFI/Linux/arch-linux-fallback.efi"
 fallback_options="--skiphooks autodetect"
 ```
 
-Create UKIs directory
+## Configure the boot loader & generate UKIs
 
-```bash
-mkdir -p /efi/EFI/Linux
-```
-
-> [!WARNING]
-> Now generate initial ramdisk environment for booting the Linux kernel
-
-```bash
-mkinitcpio -p linux
-rm /boot/initramfs-linux.img /boot/initramfs-linux-fallback.img /boot/loader/entries/*.conf
-```
-
-## Configure the boot loader
-
-Install `systemd-boot` with:
+Install `systemd-boot` (this also creates `/efi/EFI/Linux`):
 
 ```bash
 bootctl install
+mkdir -p /efi/EFI/Linux
+```
+
+Generate the `UKI`s and remove legacy initramfs images from `/boot`:
+
+```bash
+mkinitcpio -p linux
+rm -f /boot/initramfs-linux.img /boot/initramfs-linux-fallback.img
+```
+
+Verify the `UKI` contains the `.pcrsig` and `.pcrpkey` sections:
+
+```bash
+ukify inspect /efi/EFI/Linux/arch-linux.efi
 ```
 
 ---
@@ -384,15 +399,14 @@ passwd
 
 ```bash
 ln -sf /usr/share/zoneinfo/Europe/Sofia /etc/localtime
-
 hwclock --systohc
-hwclock --systohc --utc
+systemctl enable systemd-timesyncd
 
 vim /etc/locale.gen
-
->> `bg_BG.UTF-8 UTF-8`
->> `en_GB.UTF-8 UTF-8`
->> `en_US.UTF-8 UTF-8`
+# uncomment:
+# bg_BG.UTF-8 UTF-8
+# en_GB.UTF-8 UTF-8
+# en_US.UTF-8 UTF-8
 
 locale-gen
 echo LANG=en_US.UTF-8 > /etc/locale.conf
@@ -401,52 +415,113 @@ echo LC_TIME=en_GB.UTF-8 >> /etc/locale.conf
 
 ### Configure network
 
-Configure network with `iwd` or `networkmanager`
+Using `iwd` for Wi-Fi management, `systemd-networkd` for `IP`/`DHCP` configuration (wired + wireless), and `systemd-resolved` for DNS (`1.1.1.1` + `8.8.8.8`).
 
 ```bash
 pacman -S iwd
 echo arch > /etc/hostname
 ```
 
+Configure `/etc/hosts` (avoid `.local`, which is reserved for mDNS):
+
 ```bash
 vim /etc/hosts
 ```
 
 ```ini
-#/etc/hosts
-::1 localhost
+# /etc/hosts
 127.0.0.1 localhost
-127.0.1.1 arch.local arch
+::1       localhost
+127.0.1.1 arch.localdomain arch
 ```
+
+Configure `iwd` (Wi-Fi management only; let `systemd-networkd` handle DHCP/routing):
 
 ```bash
-vim /etc/resolv.conf
-```
-
-```ini
-#/etc/resolv.conf
-nameserver 1.1.1.1
-nameserver 1.0.0.1
-nameserver 8.8.8.8
-nameserver 8.8.8.4
-```
-
-```bash
-mkdir /etc/iwd
+mkdir -p /etc/iwd
 vim /etc/iwd/main.conf
 ```
 
 ```ini
-#/etc/iwd/main.conf
-# -----------------
+# /etc/iwd/main.conf
 [General]
-EnableNetworkConfiguration=true
-
-[Network]
-NameResolvingService=systemd
+EnableNetworkConfiguration=false
 ```
 
-Enable Network Services
+Configure `systemd-networkd` for Ethernet and Wi-Fi.
+`UseDNS=no` keeps DHCP from overriding `systemd-resolved`'s `1.1.1.1` / `8.8.8.8` servers:
+
+```bash
+vim /etc/systemd/network/20-wired.network
+```
+
+```ini
+# /etc/systemd/network/20-wired.network
+[Match]
+Name=en*
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+DHCP=yes
+
+[DHCPv4]
+RouteMetric=100
+UseDNS=no
+
+[DHCPv6]
+UseDNS=no
+
+[IPv6AcceptRA]
+RouteMetric=100
+UseDNS=no
+```
+
+```bash
+vim /etc/systemd/network/25-wireless.network
+```
+
+```ini
+# /etc/systemd/network/25-wireless.network
+[Match]
+Name=wl*
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+DHCP=yes
+IgnoreCarrierLoss=3s
+
+[DHCPv4]
+RouteMetric=600
+UseDNS=no
+
+[DHCPv6]
+UseDNS=no
+
+[IPv6AcceptRA]
+RouteMetric=600
+UseDNS=no
+```
+
+Configure `systemd-resolved` with Cloudflare (`1.1.1.1`) and Google (`8.8.8.8`) DNS + DNSSEC + opportunistic DNS-over-TLS:
+
+```bash
+mkdir -p /etc/systemd/resolved.conf.d
+vim /etc/systemd/resolved.conf.d/dns.conf
+```
+
+```ini
+# /etc/systemd/resolved.conf.d/dns.conf
+[Resolve]
+DNS=1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com 8.8.8.8#dns.google 8.8.4.4#dns.google
+DNSOverTLS=opportunistic
+DNSSEC=allow-downgrade
+```
+
+Enable network services:
 
 ```bash
 systemctl enable iwd
@@ -460,6 +535,16 @@ systemctl enable systemd-resolved
 exit
 ```
 
+Point `/mnt/etc/resolv.conf` to `systemd-resolved`'s stub resolver.
+Must be done outside `arch-chroot`, since `arch-chroot` bind-mounts `/etc/resolv.conf`:
+
+```bash
+ln -sf /run/systemd/resolve/stub-resolv.conf /mnt/etc/resolv.conf
+
+# optional: copy saved Wi-Fi profile from the live ISO so Wi-Fi auto-connects on first boot
+cp -a /var/lib/iwd /mnt/var/lib/
+```
+
 ## Reboot into `UEFI`
 
 ```bash
@@ -468,11 +553,19 @@ systemctl reboot --firmware-setup
 ```
 
 * Enable `Secure Boot`, turn on `Setup Mode` and `Clear All Keys`.
-* Save changes and login with root after.
+* Save changes, boot into Arch, and login as `root`.
+
+> [!NOTE]
+> If you did not copy `/var/lib/iwd` before rebooting, reconnect to Wi-Fi once and verify DNS:
+>
+> ```bash
+> iwctl station <wlan0> connect <SSID>
+> resolvectl status
+> ```
 
 ## Secure Boot
 
-* You can now sign the boot loader executables and the EFI binary, in order to enable Secure Boot.
+* Sign the boot loader executables and the UKIs to enable Secure Boot.
 * https://wiki.archlinux.org/title/Unified_Extensible_Firmware_Interface/Secure_Boot#Assisted_process_with_sbctl
 
 ```bash
@@ -480,14 +573,14 @@ pacman -S sbctl
 sbctl status
 sbctl create-keys
 
-# if it fails remove --firmware-builtin or --tpm-eventlog flag
+# if it fails, remove --firmware-builtin or --tpm-eventlog; add --ignore-immutable if efivars are immutable
 sbctl enroll-keys --microsoft --firmware-builtin --tpm-eventlog
 
 sbctl status
 sbctl verify
 ```
 
-Sign all the files from `sbctl verify`
+Sign all the files reported by `sbctl verify`:
 
 ```bash
 sbctl sign --save /efi/EFI/BOOT/BOOTX64.EFI
@@ -496,9 +589,16 @@ sbctl sign --save /efi/EFI/Linux/arch-linux.efi
 sbctl sign --save /efi/EFI/Linux/arch-linux-fallback.efi
 ```
 
-The `--save` flag is used to add a pacman hook to automatically sign all new files whenever the Linux kernel, systemd or the boot loader is updated.
+The `--save` flag registers the files so `sbctl`'s pacman and `mkinitcpio` hooks automatically re-sign them on kernel, `systemd`, or `mkinitcpio` updates.
 
-Reboot, and verify that `Secure Boot` is enabled with `bootctl` command.
+Sign `systemd-boot`'s source binary and enable automatic bootloader updates on `systemd` upgrades:
+
+```bash
+sbctl sign --save --output /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed /usr/lib/systemd/boot/efi/systemd-bootx64.efi
+systemctl enable systemd-boot-update.service
+```
+
+Reboot and verify that `Secure Boot` is enabled:
 
 ```bash
 reboot
@@ -506,79 +606,91 @@ bootctl
 ```
 
 > [!TIP]
-> Secure Boot: enabled (user)
+> Should show: `Secure Boot: enabled (user)`.
+> Some motherboards leave Secure Boot disabled after key enrollment - if it shows `disabled (user)`, re-enable Secure Boot in UEFI setup before enrolling TPM2.
 
 ## TPM Check & PCR States
 
-Check `TPM` support
+Check `TPM` support and current PCR values:
 
 ```bash
 systemd-analyze has-tpm2
-```
-
-List current PCR values
-
-```bash
 systemd-analyze pcrs
 ```
 
-Choose which PCR's to use. A `PCR` is a register on the `TPM` that can measure specific values.
+Choose which PCRs to bind. A `PCR` is a TPM register measuring specific boot state:
 
-| PCR | Name                     | Description                                | Will change                                                          |
-| --- | ------------------------ | ------------------------------------------ | -------------------------------------------------------------------- |
-| 0   | platform-code            | Core System Firmware - Executable Code     | On uefi/firmware/microcode update                                    |
-| 1   | platform-config          | Core System Firmware Data - UEFI Settings  | On uefi/bios/firmware settings change                                |
-| 3   | external-config          | External Firmware Option ROMs/UEFI drivers | On hardware changes or device firmware updates                       |
-| 5   | boot-loader-config       | Boot Manager and GPT Partition Table       | On systemd-boot update or modified/changed partitions                |
-| 7   | secure-boot-policy       | Secure Boot State and its keys             | On secure-boot enable/disable or secure-boot keys update             |
-| 11  | kernel-boot              | Hash of the Unified Kernel Image           | On kernel update. On initrd, cmdline or UKI changes                  |
-| 15  | system-identity          | Hash of the LUKS volume key                | On LUKS volume key rotation. On LUKS container update                |
+| PCR | Name               | Description                                     | Will change                                                          |
+| --- | ------------------ | ----------------------------------------------- | -------------------------------------------------------------------- |
+| 0   | platform-code      | Core System Firmware - Executable Code          | On UEFI/firmware/microcode update                                    |
+| 1   | platform-config    | Core System Firmware Data - UEFI Settings       | On UEFI/BIOS settings, boot order, or SMBIOS change                  |
+| 3   | external-config    | Option ROM / UEFI Driver Configuration Data     | On hardware changes or device firmware/config updates                |
+| 5   | boot-loader-config | Boot Manager Config (`loader.conf`) & GPT Table | On `loader.conf` or GPT partition table changes                      |
+| 7   | secure-boot-policy | Secure Boot State and its keys                  | On Secure Boot enable/disable or Secure Boot keys/cert update        |
+| 11  | kernel-boot        | UKI PE sections & boot phases                   | On kernel/initrd/cmdline/UKI changes (handled via signed PCR policy) |
+| 15  | system-identity    | LUKS volume key, machine-id, filesystem         | Extended after root LUKS unlock (`tpm2-measure-pcr=yes`)             |
 
 ## Enroll LUKS key in TPM
 
 > [!WARNING]
-> Make sure Secure Boot is active and in user mode when binding to PCR 7, otherwise, unauthorized boot devices could unlock the encrypted volume.
-> The state of PCR 7 can change if firmware certificates change, which can risk locking the user out. This can be implicitly done by fwupd or explicitly by rotating Secure Boot keys.
+> Make sure Secure Boot is active in **user** mode before binding to PCR 7.
+> Binding only to pre-boot PCRs (0–7) leaves a rogue-OS attack vector.
+> Combine PCR 7 + signed PCR 11 (`initrd` policy) + empty PCR 15 (+ optional PIN) to mitigate it.
 
 ```bash
 systemd-cryptenroll --tpm2-device=list
 
-# optional
-systemd-cryptenroll /dev/nvme0n1p2 --recovery-key > recovery-key
+# Recommended: enroll a high-entropy recovery key and store it safely offline
+systemd-cryptenroll /dev/nvme0n1p2 --recovery-key
 
-# optional check
-cryptsetup luksDump /dev/nvme0n1p2
+# Check current slots
+systemd-cryptenroll /dev/nvme0n1p2
 
-# Less Secure!
-systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+7 --tpm2-public-key /etc/kernel/pcr-initrd.pub.pem --tpm2-with-pin=no /dev/nvme0n1p2
+# Balanced (PCR 7 + signed PCR 11 initrd policy + empty PCR 15, no PIN):
+systemd-cryptenroll \
+  --wipe-slot=tpm2 \
+  --tpm2-device=auto \
+  --tpm2-with-pin=no \
+  --tpm2-public-key-policyref=initrd \
+  --tpm2-public-key=/etc/systemd/tpm2-pcr-public-key-initrd.pem \
+  --tpm2-pcrs=7+15:sha256=0000000000000000000000000000000000000000000000000000000000000000 \
+  /dev/nvme0n1p2
 
-# More Secure!!
-sudo systemd-cryptenroll \
+# Strict (PIN + PCR 0/1/3/5/7 + signed PCR 11 initrd policy + empty PCR 15):
+systemd-cryptenroll \
+  --wipe-slot=tpm2 \
   --tpm2-device=auto \
   --tpm2-with-pin=yes \
-  --tpm2-public-key /etc/kernel/pcr-initrd.pub.pem \
+  --tpm2-public-key-policyref=initrd \
+  --tpm2-public-key=/etc/systemd/tpm2-pcr-public-key-initrd.pem \
   --tpm2-pcrs=0+1+3+5+7+15:sha256=0000000000000000000000000000000000000000000000000000000000000000 \
   /dev/nvme0n1p2
+
+# Verify bound PCRs, public key, policyref, and PIN:
+cryptsetup luksDump /dev/nvme0n1p2 | grep -E 'tpm2-(hash-pcrs|pubkey|pin)'
 
 systemctl reboot
 ```
 
 > [!CAUTION]
-> Including PCR0 in the PCRs can cause the entry to become invalid after every firmware update.
-> This happens because PCR0 reflects measurements of the firmware, and any update to the firmware will change these measurements, invalidating the TPM2 entry.
-> If you prefer to avoid this issue, you might exclude PCR0 and use only PCR7 or other suitable PCRs.
+> Binding to PCR `0`, `1`, `3`, or `5` increases security, but TPM unlock will fall back to LUKS passphrase when they change:
+>
+> * **PCR 0:** UEFI/firmware update
+> * **PCR 1:** BIOS settings or boot order change
+> * **PCR 3:** hardware or Option ROM config change
+> * **PCR 5:** GPT partition table or `loader.conf` change
+>
+> When that happens, unlock with your passphrase or recovery key and re-run `systemd-cryptenroll --wipe-slot=tpm2 ...`.
 
-## TPM key removal
+## TPM key removal & troubleshooting
 
-> [!WARNING]
-> If the secure boot state changes in the future, the TPM may no longer unlock the encrypted drive.
-> Remove the TPM2 keyslot and its associated unlocking mechanism (pin is removed too) from a LUKS-encrypted device.
+Remove the `TPM2` keyslot (and its `PIN`) from the `LUKS2` device:
 
 ```bash
-systemd-cryptenroll --wipe-slot=tpm2 --tpm2-pcrs=0+7 /dev/nvme0n1p2
+systemd-cryptenroll --wipe-slot=tpm2 /dev/nvme0n1p2
 ```
 
-This is equivalent to manual removal:
+Equivalent manual removal:
 
 ```bash
 cryptsetup luksDump /dev/nvme0n1p2
@@ -589,13 +701,17 @@ cryptsetup token remove --token-id 1 /dev/nvme0n1p2
 ```
 
 After removal you can enroll the `TPM` again.
-There is no need to generate new `recovery-key` as the previous one is still enrolled.
+There is no need to generate a new `recovery-key` as the previous one is still enrolled.
+
+> [!NOTE]
+> Routine kernel/`mkinitcpio` updates do **not** require re-enrolling `TPM2` (PCR 11 uses a signed policy).
+> Re-enrollment is only needed if an update changes a hash-bound PCR (`0`, `1`, `3`, `5`, `7`), e.g. a new initrd separator measurement.
 
 ---
 
 # Arch Linux Post Install
 
-Installation should be ready now. All bellow is optional.
+Installation is ready now. Everything below is optional.
 
 ---
 
@@ -605,14 +721,16 @@ pacman -Syu
 
 ## Microcode
 
-* For `AMD` processors, install the `amd-ucode` package.
-* For `Intel` processors, install the `intel-ucode` package.
-* Add `microcode` hook in `/etc/mkinitcpio.conf`
-* Delete `ALL_microcode=(/boot/*-ucode.img)` from `/etc/mkinitcpio.d/linux.preset`
-* Arch wiki -> [https://wiki.archlinux.org/index.php/Microcode](https://wiki.archlinux.org/index.php/Microcode)
+If you skipped `microcode` during base install, install it now (`mkinitcpio` and `sbctl` hooks will rebuild and re-sign the `UKI`s automatically):
+
+* [Arch Wiki - Microcode](https://wiki.archlinux.org/title/Microcode)
 
 ```bash
-pacman -S amd-ucode | intel-ucode !
+# For AMD CPUs:
+pacman -S amd-ucode
+
+# For Intel CPUs:
+pacman -S intel-ucode
 ```
 
 ## Install GPU drivers
@@ -620,108 +738,132 @@ pacman -S amd-ucode | intel-ucode !
 GPU Drivers and video acceleration
 
 * [https://wiki.archlinux.org/title/AMDGPU](https://wiki.archlinux.org/title/AMDGPU)
-* [https://wiki.archlinux.org/title/intel_graphics](https://wiki.archlinux.org/title/intel_graphics)
+* [https://wiki.archlinux.org/title/Intel_graphics](https://wiki.archlinux.org/title/Intel_graphics)
 * [https://wiki.archlinux.org/title/Hardware_video_acceleration](https://wiki.archlinux.org/title/Hardware_video_acceleration)
 
 ### AMD GPU
 
 ```bash
-pacman -S mesa
-pacman -S vulkan-radeon
-pacman -S vulkan-mesa-layers
-pacman -S adwaita-cursors
-pacman -S libva-utils
-pacman -S vulkan-tools
-vulkaninfo | rg -i "vulkan api"
+pacman -S mesa vulkan-radeon vulkan-mesa-layers
 ```
 
 ### Intel GPU
 
-NOTE: TODO
+```bash
+pacman -S mesa vulkan-intel intel-media-driver
+```
+
+### Verify (AMD & Intel)
 
 ```bash
-pacman -S mesa
-pacman -S vulkan-intel
-pacman -S intel-media-driver
+pacman -S libva-utils vulkan-tools
+vulkaninfo | grep -i "vulkan api"
+vainfo
 ```
 
 ## PipeWire
 
+Modern Linux audio/video server (replaces PulseAudio and JACK).
+Required for desktop sound, Bluetooth audio, and Wayland screen sharing.
+
 * [PipeWire - Arch Wiki](https://wiki.archlinux.org/title/PipeWire)
 
 ```bash
-pacman -S pipewire
-pacman -S pipewire-alsa
-pacman -S pipewire-audio
-pacman -S pipewire-jack
-pacman -S pipewire-pulse
-pacman -S wireplumber
+pacman -S pipewire pipewire-alsa pipewire-audio pipewire-jack pipewire-pulse wireplumber
 ```
 
 ## Improve SSD perf and lifespan
 
+Enable weekly SSD TRIM so unused blocks are reclaimed, keeping write performance fast and reducing flash wear:
+
 ```bash
-sudo systemctl enable --now fstrim.timer
+systemctl enable --now fstrim.timer
 ```
 
-## Improve SSD perf DM-Crypt TRIM
+Verify DM-Crypt TRIM and workqueue flags (already persisted during `cryptsetup open`):
 
 ```bash
 dmsetup table
-cryptsetup luksDump /dev/nvme0n1p2 | rg 'Flags'
-cryptsetup --allow-discards --perf-no_read_workqueue --perf-no_write_workqueue --persistent refresh lvm
+cryptsetup luksDump /dev/nvme0n1p2 | grep 'Flags'
 ```
 
 ## [Zswap](https://wiki.archlinux.org/title/Zswap)
 
-* `Zswap` is enabled by default in `linux-lts` and `linux-zen` kernels
-* To enable `Zswap` in vanilla `linux` kernel add `zswap.enabled=1` to kernel parameters
+Compressed RAM cache in front of disk swap (`lv-swap`).
+Keeps swapped pages in compressed memory first, improving responsiveness under memory pressure and reducing SSD writes.
+
+* Enabled by default in Arch's `linux`, `linux-lts`, and `linux-zen` kernels (`CONFIG_ZSWAP_DEFAULT_ON=y`) - no cmdline drop-in needed.
 
 > [!CAUTION]
-> Do not use `zswap` with `zram`
+> Do not use `zswap` with `zram` (`zram` is not enabled by default on Arch).
 
-```bash
-sed -i '1s/$/ zswap.enabled=1/' /etc/cmdline.d/root.conf
-mkinitcpio -p linux
-```
-
-To verify check `dmesg` after reboot
+Verify:
 
 ```bash
 dmesg | grep -i zswap
 ```
 
-Should show
+Should show:
 
-> zswap: loaded using pool zstd/zsmalloc
+> `zswap: loaded using pool zstd`
 
 ## Silent Boot
 
-To prevent any messages during boot add the following kernel parameters
+`FONT=` in `/etc/vconsole.conf` can cause a brief screen flash with `silent boot` and `sd-vconsole`.
+Comment it out **before** running `mkinitcpio -p linux` below so the change is baked into the `UKI`.
 
-`amdgpu.seamless=1 quiet loglevel=3 systemd.show_status=auto rd.udev.log_level=3`
+To suppress boot messages, add a drop-in under `/etc/cmdline.d/` (omit `amdgpu.seamless=1` on Intel GPUs):
 
 ```bash
-sed -i '1s/$/ amdgpu.seamless=1 quiet loglevel=3 systemd.show_status=auto rd.udev.log_level=3/' /etc/cmdline.d/root.conf
+cat <<EOF > /etc/cmdline.d/silent-boot.conf
+amdgpu.seamless=1
+quiet
+loglevel=3
+systemd.show_status=auto
+rd.udev.log_level=3
+EOF
+```
+
+```bash
 mkinitcpio -p linux
 ```
 
-`setfont` does not play well with `silent boot` and `sd-vconsole` so comment it in `/etc/vconsole.conf` in order to avoid flash screen and blinking cursor as well
+<details>
+  <summary>Full combined cmdline reference (<code>root.conf</code> + <code>silent-boot.conf</code>)</summary>
 
-## Improve battery life with TLP
+```ini
+# /etc/cmdline.d/root.conf (all options combined)
+rd.luks.name=<DEVICE-UUID>=lvm
+rd.luks.options=tpm2-device=auto,tpm2-measure-pcr=yes
+root=/dev/vg/lv-root
+rw
+rootfstype=ext4
+amdgpu.seamless=1
+quiet
+loglevel=3
+systemd.show_status=auto
+rd.udev.log_level=3
+```
+</details>
 
-* Do not use `powertop` with TLP
-* Do not use `power-profiles-daemon` with TLP
+## Power Management (`power-profiles-daemon`)
+
+Switches between `power-saver`, `balanced`, and `performance` profiles cleanly without breaking Wi-Fi/USB devices.
+
+* Do not use `tlp` or `powertop --auto-tune` alongside `power-profiles-daemon`.
 
 ```bash
-pacman -S tlp
-systemctl start tlp.service
-systemctl enable tlp.service
+pacman -S power-profiles-daemon python-gobject
+systemctl enable --now power-profiles-daemon.service
+
+# check / switch profiles
+powerprofilesctl list
+powerprofilesctl set balanced
 ```
 
 ---
 
-## [Security](https://wiki.archlinux.org/index.php/Security)
+## [Security](https://wiki.archlinux.org/title/Security)
 
 Basic Firewall
 
@@ -729,15 +871,14 @@ Basic Firewall
 pacman -S ufw
 ufw enable
 ufw status verbose
-systemctl enable ufw
+systemctl enable --now ufw
 ```
 
-DNS with DNSSEC validation
+Verify `systemd-resolved` DNS, DNSSEC, and DNS-over-TLS:
 
 ```bash
-pacman -S unbound expat
+resolvectl status
 ```
-
 
 ## Check for errors
 
@@ -748,12 +889,13 @@ journalctl -p 3 -xb
 
 ## Add user
 
+`sudo` is already installed via `base-devel`.
+
 ```bash
-useradd -m -g users -G wheel <user>
+useradd -m -G wheel <user>
 passwd <user>
 EDITOR=vim visudo
-# # >> -> uncomment %wheel group
-pacman -S sudo
+# uncomment: %wheel ALL=(ALL:ALL) ALL
 ```
 
 ---
@@ -767,9 +909,8 @@ pacman -S sudo
 Cronie
 
 ```bash
-pacman -S cronie
-systemctl start cronie.service
-systemctl enable cronie.service
+pacman -S cronie brightnessctl
+systemctl enable --now cronie.service
 crontab -e
 crontab -l
 ```
@@ -777,9 +918,7 @@ crontab -l
 Cron list
 
 ```ini
-# do not use powertop if TLP is enabled
-# @reboot sleep 60 && powertop --auto-tune
-@reboot sleep 10 && brightnessctl --device platform::micmute set 0
+@reboot brightnessctl --device platform::micmute set 0
 ```
 
 ## Dev Tools
@@ -789,7 +928,7 @@ pacman -S fish fisher
 pacman -S git git-delta
 pacman -S curl wget rsync
 pacman -S procs htop bottom
-pacman -S bat man tldr
+pacman -S bat man-db tldr
 pacman -S tree eza lsd zoxide
 pacman -S duf dust
 pacman -S fx tokei
@@ -798,45 +937,31 @@ pacman -S helix neovim neovide
 pacman -S starship
 pacman -S alacritty kitty ghostty
 pacman -S fastfetch
-pacman -S llvm gcc clang cmake python rust nodejs npm typescript zig
+pacman -S gcc clang cmake python rust nodejs npm typescript zig
 ```
 
 ## Fonts
 
 ```bash
-pacman -S
-  terminus-font
-  gnu-free-fonts
-  cantarell-fonts
-  powerline-fonts
-  otf-font-awesome
-  noto-fonts-emoji
-  adobe-source-code-pro-fonts
+pacman -S ttf-ibm-plex ttf-jetbrains-mono ttf-ubuntu-font-family
 
-pacman -S
-  ttf-ibm-plex
-  ttf-jetbrains-mono
-  ttf-ubuntu-font-family
-  AUR ttf-intel-one-mono
+pacman -S terminus-font gnu-free-fonts cantarell-fonts powerline-fonts otf-font-awesome noto-fonts-emoji adobe-source-code-pro-fonts
 
-pacman -S
-  # ttf-font-nerd
-  ttf-intone-nerd # intel one mono patched
-  ttf-ubuntu-mono-nerd
-  ttf-ibmplex-mono-nerd
-  ttf-jetbrains-mono-nerd #alacritty fallback
-  ttf-nerd-fonts-symbols-mono # alacritty fallback
-  ttf-nerd-fonts-symbols-common # alacritty fallback
-
-paru -S ttf-intel-one-mono
+pacman -S ttf-intone-nerd ttf-ubuntu-mono-nerd ttf-ibmplex-mono-nerd ttf-jetbrains-mono-nerd ttf-nerd-fonts-symbols-mono ttf-nerd-fonts-symbols-common
 ```
 
 ## Paru AUR Helper
 
-Switch to non root user
+Switch to non-root user:
 
 ```bash
-git https://aur.archlinux.org/paru-bin.git && cd paru-bin && makepkg -si && paru --gendb
+git clone https://aur.archlinux.org/paru-bin.git && cd paru-bin && makepkg -si && paru --gendb
+```
+
+AUR fonts:
+
+```bash
+paru -S ttf-intel-one-mono
 ```
 
 ## Sway Window Manager
@@ -850,21 +975,20 @@ pacman -S sway swaybg swayimg swayidle swaylock swaync waybar nwg-bar
 
 ## Hyprland Window Manager
 
-* [Hyprland - wiki](https://wiki.hyprland.org/)
+* [Hyprland - wiki](https://wiki.hypr.land/)
 * [Hyprland - Arch wiki](https://wiki.archlinux.org/title/Hyprland)
 
 ```bash
 pacman -S hyprland hypridle hyprlock hyprcursor hyprutils hyprpaper hyprwayland-scanner
-pacman -S fuzzel cosmic-files waybar nwg-bar nwg-look swaync wl-clipboard
+pacman -S fuzzel cosmic-files waybar nwg-bar nwg-look swaync wl-clipboard adwaita-cursors
 pacman -S xdg-desktop-portal-gtk xdg-desktop-portal-hyprland
-pacman AUR -S hyprsysteminfo hyprlauncher
 ```
 
 ## Login / Display Manager
 
 ### Ly
 
-```
+```bash
 pacman -S ly
 systemctl enable ly@tty2.service
 systemctl disable getty@tty2.service
@@ -878,16 +1002,48 @@ systemctl disable display-manager.service
 systemctl enable lemurs.service
 ```
 
+## Browser
+
+Keyring (`gnome-keyring` + `libsecret` - skip deprecated `libgnome-keyring`):
+
+```bash
+pacman -S gnome-keyring libsecret
+systemctl --user start gnome-keyring-daemon.socket
+```
+
+Install browser(s):
+
+```bash
+pacman -S chromium
+paru -S brave-bin google-chrome
+```
+
+Copy Wayland, VA-API, and keyring flags (`chrome/*-flags.conf`):
+
+```bash
+cp chrome/*-flags.conf ~/.config/
+```
+
+Verify:
+
+```bash
+systemctl --user status gnome-keyring-daemon.socket
+secret-tool search --all application brave
+```
+
+* `brave://gpu` -> `Video Decode: Hardware accelerated`, `Ozone platform: wayland`
+* `brave://media-internals` -> `kVideoDecoderName: VaapiVideoDecoder`, `kIsPlatformVideoDecoder: true`
+
 ---
 
 ## Info `pacman`
 
-* `pacman -Ss <keyword>` - search pacakge
+* `pacman -Ss <keyword>` - search package
 * `pacman -R <package-name>` - remove pkg
 * `pacman -Rs <package-name>` - remove pkg with dependencies
-* `pacman -Q` - list all install packages
+* `pacman -Q` - list all installed packages
 * `pacman -Qi <package-name>` - info and reason for installation
-* `pacman -Qm <package-name>` - look for foreign dependencies
+* `pacman -Qm [package-name]` - list foreign (AUR) packages
 * `pacman -Qdt` - list all packages no longer required as dependencies
 * `pacman -Qet` - list all packages explicitly installed and not required as dependencies
 * `pacman -R $(pacman -Qdtq)` - remove all of these unnecessary packages
@@ -897,45 +1053,64 @@ systemctl enable lemurs.service
 ### Configure `pacman` options
 
 ```bash
-/etc/pacman.conf
+vim /etc/pacman.conf
 ```
 
 * `Color` - enable color output
-* `CacheDir` - can be set to `/tmp` in order to use `tmpfs` which is in RAM
-* `ParallelDownloads` - adjust appropriate
+* `ParallelDownloads` - adjust appropriately
 
 ### Info `paccache` & `checkupdates`
 
-A `pacman` cache cleaning utility
+`pacman-contrib` provides `paccache` (cache cleanup) and `checkupdates` (safe non-root check for pending updates):
 
 ```bash
-paru -S paccache-hook
 pacman -S pacman-contrib
+checkupdates
+
+# Pick one for automatic cache cleanup:
+# Option 1: weekly systemd timer
+systemctl enable --now paccache.timer
+
+# Option 2: pacman hook (runs on every transaction)
+# paru -S paccache-hook
 ```
 
 * `pacman -Sc` - Remove cached packages not used
 * `pacman -Scc` - Empty the entire `pacman` cache
-
 * `paccache -d` - Perform a dry-run and show the number of candidate packages for deletion
 * `paccache -r` - Remove all but the 3 most recent package versions from the `pacman` cache
 * `paccache -rk 3` - Set the number of package versions to keep
-
-```bash
-# to enable paccache.service
-systemctl enable paccache.timer
-```
 
 ## Misc
 
 ### Auto update `pacman` mirror list
 
-* [Auto update arch pacman mirrors list with reflector](https://gist.github.com/yavorski/ea720e2c728e7faa67f0cb34cf96b70a)
+```bash
+sudo pacman -S reflector
+sudo vim /etc/xdg/reflector/reflector.conf
+```
+
+```ini
+# /etc/xdg/reflector/reflector.conf
+--save /etc/pacman.d/mirrorlist
+--protocol https
+--country BG,RO,GR,RS,HU,AT,DE
+--age 12
+--fastest 10
+--sort rate
+```
+
+```bash
+sudo systemctl enable --now reflector.timer
+```
 
 ### Make bootable usb with `dd`
 
+Write to the whole block device (e.g. `/dev/sda`), **not** a partition (`/dev/sda1`):
+
 ```bash
-λ dd if=<file> of=<device> bs=16M status=progress; sync
-λ dd if=arch-linux.iso of=/dev/sda1 bs=16M status=progress; sync
+sudo dd if=<file> of=<device> bs=16M status=progress oflag=sync
+sudo dd if=arch-linux.iso of=/dev/sda bs=16M status=progress oflag=sync
 ```
 
 ### Update `uefi-bios`
@@ -944,9 +1119,9 @@ systemctl enable paccache.timer
 * [Bootable optical disk emulation](https://wiki.archlinux.org/title/Flashing_BIOS_from_Linux#Bootable_optical_disk_emulation)
 
 ```bash
-λ geteltorito.pl -o <image>.img <image>.iso
-λ geteltorito.pl -o uefi_bios.img r10ur26w.iso
-λ sudo dd if=uefi_bios.img of=/dev/sda bs=512K
+geteltorito.pl -o <image>.img <image>.iso
+geteltorito.pl -o uefi_bios.img r10ur26w.iso
+sudo dd if=uefi_bios.img of=/dev/sda bs=512K oflag=sync
 ```
 
 ### Firmware Update `uefi-bios`
@@ -957,51 +1132,62 @@ For `UEFI/BIOS` firmware:
 # Install fwupd
 sudo pacman -S fwupd
 
-# Check available firmware updates
+# Required under custom Secure Boot keys (sbctl):
+# 1. Sign fwupd's EFI capsule updater so zz-sbctl.hook keeps it signed
+sudo sbctl sign --save --output /usr/lib/fwupd/efi/fwupdx64.efi.signed /usr/lib/fwupd/efi/fwupdx64.efi
+
+# 2. Disable shim expectation in /etc/fwupd/fwupd.conf:
+# [uefi_capsule]
+# DisableShimForSecureBoot=true
+sudo systemctl restart fwupd.service
+
+# Refresh metadata and check available firmware updates
+fwupdmgr refresh
 fwupdmgr get-devices
 fwupdmgr get-updates
 
 # Download and install updates (don't reboot yet)
 fwupdmgr update --no-reboot-check
 
-# Before rebooting after firmware update:
-# 1. Remove TPM2 enrollment temporarily (prevents lockout):
-sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-pcrs=0+7 /dev/nvme0n1p2
+# Optional: remove TPM2 enrollment before reboot to skip one failed TPM unlock attempt
+# (not required for safety as long as your LUKS passphrase / recovery key is enrolled)
+sudo systemd-cryptenroll --wipe-slot=tpm2 /dev/nvme0n1p2
 
-# 2. Update and sign new boot files:
-sudo mkinitcpio -p linux
-sudo sbctl sign-all
-
-# 3. Reboot and re-enroll TPM2:
+# Reboot to apply firmware update (unlock with passphrase if PCR 0/1/3/7 changed)
 systemctl reboot
 
-# 4. Optional (USB) Install
-# 4.1 - Disable Secure Boot
-# 4.2 - Boot and Install UEFI updates from the USB
-# 4.3 - Reboot and Re-Enable Secure Boot
+# Optional (USB) Install:
+# 1. Disable Secure Boot
+# 2. Boot and install UEFI updates from USB
+# 3. Reboot and re-enable Secure Boot
 
-# After reboot: # Re-enroll TPM2 with same PCR values
-sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+7 --tpm2-public-key /etc/kernel/pcr-initrd.pub.pem --tpm2-with-pin=no /dev/nvme0n1p2
+# After reboot: re-enroll TPM2 with your chosen PCR policy
+sudo systemd-cryptenroll \
+  --wipe-slot=tpm2 \
+  --tpm2-device=auto \
+  --tpm2-with-pin=yes \
+  --tpm2-public-key-policyref=initrd \
+  --tpm2-public-key=/etc/systemd/tpm2-pcr-public-key-initrd.pem \
+  --tpm2-pcrs=0+1+3+5+7+15:sha256=0000000000000000000000000000000000000000000000000000000000000000 \
+  /dev/nvme0n1p2
 ```
 
 ## Links
 
 * [Linux Kernel Docs](https://docs.kernel.org/)
+* [Systemd - TPM2 PCR Measurements](https://systemd.io/TPM2_PCR_MEASUREMENTS)
 
 * [Arch Wiki - Silent Boot](https://wiki.archlinux.org/title/Silent_boot)
 * [Arch Wiki - Improve Performance](https://wiki.archlinux.org/title/Improving_performance)
 
 * [Arch Wiki - UEFI - Secure Boot](https://wiki.archlinux.org/title/Unified_Extensible_Firmware_Interface/Secure_Boot#Assisted_process_with_sbctl)
-* [Arch Wiki - UKI - Unified Kernel Image](https://wiki.archlinux.org/title/Unified_kernel_image)
-* [Arch Wiki - TPM - PCR - Platform Configuration Registers](https://wiki.archlinux.org/title/Trusted_Platform_Module#Accessing_PCR_registers)
 * [Arch Wiki - Systemd Cryptenroll](https://wiki.archlinux.org/title/Systemd-cryptenroll)
 * [Arch Wiki - Encrypt Entire System](https://wiki.archlinux.org/title/Dm-crypt/Encrypting_an_entire_system#LUKS_on_a_partition_with_TPM2_and_Secure_Boot)
+* [Arch Wiki - UKI - Unified Kernel Image](https://wiki.archlinux.org/title/Unified_kernel_image)
+* [Arch Wiki - TPM - Trusted Platform Module](https://wiki.archlinux.org/title/Trusted_Platform_Module)
 
+* [Arch Wiki - TRIM](https://wiki.archlinux.org/title/Solid_state_drive#TRIM)
 * [Arch Wiki - Advanced Format](https://wiki.archlinux.org/title/Advanced_Format#NVMe_solid_state_drives)
 * [Arch Wiki - Partition Alignment](https://wiki.archlinux.org/title/Partitioning#Partition_alignment)
-* [Arch Wiki - TRIM](https://wiki.archlinux.org/title/Solid_state_drive#TRIM)
 * [Arch Wiki - Discard/TRIM support for SSD](https://wiki.archlinux.org/title/Dm-crypt/Specialties#Discard/TRIM_support_for_solid_state_drives_(SSD))
 * [Arch Wiki - Disable workqueue for increased SSD perf](https://wiki.archlinux.org/title/Dm-crypt/Specialties#Disable_workqueue_for_increased_solid_state_drive_(SSD)_performance)
-
-* [Arch Linux Install with luks2 lvm2 secureboot tpm2](https://github.com/joelmathewthomas/archinstall-luks2-lvm2-secureboot-tpm2?tab=readme-ov-file#16-enrolling-the-tpm)
-* [Arch Linux Install with luks2 btrfs secureboot tpm2](https://github.com/sabi-31/My_Perfect_Arch-linux?tab=readme-ov-file)
