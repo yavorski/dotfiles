@@ -16,7 +16,7 @@
   },
   {
     "label": "Suspend",
-    "exec": "/usr/local/bin/lock-suspend-hibernate.sh",
+    "exec": "/usr/local/bin/hypr-lock-suspend-hibernate.sh",
     "icon": "/usr/share/nwg-bar/images/system-suspend.svg"
   },
   {
