@@ -178,7 +178,12 @@ nnoremap <silent> <C-L> :nohlsearch<CR>
 " Visual yank to system clipboard
 " Wayland clipboard -> yavorski/vim-wayland-clipboard
 vnoremap <C-c> "+y
-vnoremap <leader>Y "+y
+vnoremap <leader>y "+y
+
+" Fallback to tmux paste buffer when on a TTY (no Wayland/X11)
+if !empty($TMUX) && empty($WAYLAND_DISPLAY) && empty($DISPLAY)
+  vnoremap <silent> <leader>y :silent w !tmux load-buffer -<CR>:redraw!<CR>
+endif
 
 " Buffers
 nnoremap [b :bprev<CR>
