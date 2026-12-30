@@ -155,13 +155,12 @@ hl.window_rule({
   match = { title = "^(Print)$" }
 })
 
--- transmission
+-- satty
 hl.window_rule({
-  name = "transmission",
+  name = "satty",
   float = true,
   center = true,
-  size = { "(monitor_w*0.8)", "(monitor_h*0.8)" },
-  match = { title = "^(Transmission)$" }
+  match = { class = "^(com.gabm.satty)$" }
 })
 
 -- drawing
@@ -240,13 +239,22 @@ hl.window_rule({
   match = { class = "^(mpv)$" }
 })
 
--- neovide
+-- Neovide
 hl.window_rule({
   name = "neovide",
   float = true,
   center = true,
   size = { 1804, 1078 },
   match = { class = "^(neovide)$" }
+})
+
+-- Transmission
+hl.window_rule({
+  name = "transmission",
+  float = true,
+  center = true,
+  size = { "(monitor_w*0.8)", "(monitor_h*0.8)" },
+  match = { title = "^(Transmission)$" }
 })
 
 -- Zathura
@@ -446,11 +454,41 @@ hl.bind("SUPER + SHIFT + Return", hl.dsp.exec_cmd(floating_terminal))
 hl.bind("SUPER + SHIFT + END", hl.dsp.exec_cmd("nwg-bar -i 128"))
 hl.bind("CTRL + SHIFT + ESCAPE", hl.dsp.exec_cmd(process_system_monitor))
 
--- Screenshot
--- hl.bind("Print", hl.dsp.exec_cmd("grim - | wl-copy"))
-hl.bind("Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | swappy -f -'))
-hl.bind("SUPER + Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | wl-copy'))
+-- Screenshot - Region to clipboard + satty editor
+hl.bind("Print", function()
+  local cmd = table.concat({
+    'geom=$(slurp) || exit 0',
+    'grim -g "$geom" - | tee >(wl-copy) | satty --filename - --copy-command wl-copy --early-exit',
+  }, "; ")
+  hl.exec_cmd("bash -c '" .. cmd .. "'")
+end)
 
+-- Screenshot - Active window to clipboard
+hl.bind("ALT + Print", function()
+  local win = hl.get_active_window()
+  if not win then return end
+  local geom = string.format("%d,%d %dx%d", win.at.x, win.at.y, win.size.x, win.size.y)
+  local img = "/tmp/screenshot-" .. os.time() .. ".png"
+  local cmd = table.concat({
+    string.format('grim -g "%s" "%s"', geom, img),
+    string.format('wl-copy < "%s"', img),
+    string.format('notify-send -t 2000 -i "%s" "Screenshot" "Copied to clipboard"', img),
+  }, " && ")
+  hl.exec_cmd(cmd)
+end)
+
+-- Screenshot - Focused monitor to clipboard
+hl.bind("SUPER + Print", function()
+  local mon = hl.get_active_monitor()
+  if not mon then return end
+  local img = "/tmp/screenshot-" .. os.time() .. ".png"
+  local cmd = table.concat({
+    string.format('grim -o "%s" "%s"', mon.name, img),
+    string.format('wl-copy < "%s"', img),
+    string.format('notify-send -t 2000 -i "%s" "Screenshot" "Copied to clipboard"', img),
+  }, " && ")
+  hl.exec_cmd(cmd)
+end)
 
 -- Notifications
 hl.bind("SUPER + SHIFT + DELETE", hl.dsp.exec_cmd("swaync-client --hide-latest"))
