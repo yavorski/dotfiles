@@ -510,7 +510,20 @@ hl.bind("SUPER + F11", hl.dsp.window.fullscreen({ mode = "fullscreen", action = 
 hl.bind("SUPER + M", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
 hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
 
--- set float, resize, center [ ]
+-- set float, resize, center [ | ]
+local min_x, min_y = 1804, 1080
+local max_x, max_y = 1900, 1146
+
+local function resize_window(x, y)
+  if hl.get_active_window() == nil then
+    return
+  end
+
+  hl.dispatch(hl.dsp.window.float({ action = "enable" }))
+  hl.dispatch(hl.dsp.window.resize({ x = x, y = y }))
+  hl.dispatch(hl.dsp.window.center())
+end
+
 local function toggle_window()
   local win = hl.get_active_window()
 
@@ -518,23 +531,16 @@ local function toggle_window()
     return
   end
 
-  local min_x, min_y = 1804, 1080
-  local max_x, max_y = 1900, 1146
-  local x, y = win.size.x, win.size.y
-
-  hl.dispatch(hl.dsp.window.float({ action = "enable" }))
-
-  if x == min_x and y == min_y then
-    hl.dispatch(hl.dsp.window.resize({ x = max_x, y = max_y }))
+  if win.size.x == min_x and win.size.y == min_y then
+    resize_window(max_x, max_y)
   else
-    hl.dispatch(hl.dsp.window.resize({ x = min_x, y = min_y }))
+    resize_window(min_x, min_y)
   end
-
-  hl.dispatch(hl.dsp.window.center())
 end
 
-hl.bind("SUPER + SHIFT + BRACKETLEFT", toggle_window)
-hl.bind("SUPER + SHIFT + BRACKETRIGHT", toggle_window)
+hl.bind("SUPER + SHIFT + BACKSLASH", toggle_window)
+hl.bind("SUPER + SHIFT + BRACKETLEFT", function() resize_window(min_x, min_y) end)
+hl.bind("SUPER + SHIFT + BRACKETRIGHT", function() resize_window(max_x, max_y) end)
 
 -- cycle between workspaces
 hl.bind("SUPER + TAB", hl.dsp.focus({ workspace = "e+1" }))
